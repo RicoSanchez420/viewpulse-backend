@@ -1,0 +1,16 @@
+{
+  "name": "viewpulse",
+  "version": "1.0.0",
+  "description": "Video view tracker for content creators",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "devDependencies": {
+    "vercel": "^33.0.0"
+  }
+}
