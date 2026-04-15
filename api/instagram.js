@@ -24,26 +24,45 @@ export default async function handler(req, res) {
 
   const tried = [];
 
-  // Strategy 1 — public media API via x-ig-app-id
+  // Strategy 1 — i.instagram.com public media API via x-ig-app-id
   try {
     const mediaId = shortcodeToMediaId(shortcode);
-    const views = await fetchViaMediaApi(mediaId);
-    if (views !== null) return res.status(200).json({ views, source: 'api' });
-    tried.push('api:no-count');
+    const views = await fetchViaMediaApi('i.instagram.com', mediaId);
+    if (views !== null) return res.status(200).json({ views, source: 'i-api' });
+    tried.push('i-api:no-count');
   } catch (e) {
-    tried.push('api:' + truncErr(e));
+    tried.push('i-api:' + truncErr(e));
   }
 
-  // Strategy 2 — embed endpoint
+  // Strategy 2 — www.instagram.com same media API (different IP/cdn path)
   try {
-    const views = await fetchViaEmbed(shortcode);
+    const mediaId = shortcodeToMediaId(shortcode);
+    const views = await fetchViaMediaApi('www.instagram.com', mediaId);
+    if (views !== null) return res.status(200).json({ views, source: 'www-api' });
+    tried.push('www-api:no-count');
+  } catch (e) {
+    tried.push('www-api:' + truncErr(e));
+  }
+
+  // Strategy 3 — embed endpoint (captioned)
+  try {
+    const views = await fetchViaEmbed(shortcode, 'captioned');
+    if (views !== null) return res.status(200).json({ views, source: 'embed-c' });
+    tried.push('embed-c:no-count');
+  } catch (e) {
+    tried.push('embed-c:' + truncErr(e));
+  }
+
+  // Strategy 4 — plain embed endpoint
+  try {
+    const views = await fetchViaEmbed(shortcode, '');
     if (views !== null) return res.status(200).json({ views, source: 'embed' });
     tried.push('embed:no-count');
   } catch (e) {
     tried.push('embed:' + truncErr(e));
   }
 
-  // Strategy 3 — direct page scrape
+  // Strategy 5 — direct page scrape
   try {
     const views = await fetchViaPage(url);
     if (views !== null) return res.status(200).json({ views, source: 'page' });
@@ -83,15 +102,20 @@ function shortcodeToMediaId(shortcode) {
   return id.toString();
 }
 
-// ── Strategy 1: public media info API ─────────────────────────
-async function fetchViaMediaApi(mediaId) {
-  const apiUrl = `https://i.instagram.com/api/v1/media/${mediaId}/info/`;
+// ── Strategy 1/2: public media info API ───────────────────────
+async function fetchViaMediaApi(host, mediaId) {
+  const apiUrl = `https://${host}/api/v1/media/${mediaId}/info/`;
   const r = await fetch(apiUrl, {
     headers: {
       'x-ig-app-id': '936619743392459', // public web app id
-      'User-Agent': 'Instagram 219.0.0.12.117 Android (30/11; 320dpi; 720x1440; samsung; SM-A205F; a20; exynos7884; en_US)',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
       'Accept': '*/*',
       'Accept-Language': 'en-US,en;q=0.9',
+      'Referer': 'https://www.instagram.com/',
+      'Origin': 'https://www.instagram.com',
+      'Sec-Fetch-Site': 'same-origin',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Dest': 'empty',
     },
   });
   if (!r.ok) throw new Error('status ' + r.status);
@@ -103,9 +127,10 @@ async function fetchViaMediaApi(mediaId) {
   return count !== null ? parseInt(count, 10) : null;
 }
 
-// ── Strategy 2: embed endpoint ────────────────────────────────
-async function fetchViaEmbed(shortcode) {
-  const embedUrl = `https://www.instagram.com/p/${shortcode}/embed/captioned/`;
+// ── Strategy 3/4: embed endpoint ──────────────────────────────
+async function fetchViaEmbed(shortcode, variant) {
+  const suffix = variant ? `${variant}/` : '';
+  const embedUrl = `https://www.instagram.com/p/${shortcode}/embed/${suffix}`;
   const r = await fetch(embedUrl, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
